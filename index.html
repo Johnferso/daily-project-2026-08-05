@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agente Local — ReAct Demo (PT/EN)</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#181b22; --panel2:#1f2430; --line:#2a3040;
+    --txt:#e6e9ef; --muted:#9aa4b6; --accent:#5b8cff; --accent2:#37d39b;
+    --warn:#ffb454; --tool:#c084fc; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    background:radial-gradient(1200px 600px at 80% -10%,#1a2233,transparent),var(--bg);
+    color:var(--txt); min-height:100vh; padding:24px;
+  }
+  .wrap{max-width:960px; margin:0 auto}
+  header{display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:18px}
+  h1{font-size:22px; margin:0; display:flex; align-items:center; gap:10px}
+  .badge{font-size:11px; padding:3px 9px; border-radius:999px; background:var(--panel2); color:var(--muted); border:1px solid var(--line)}
+  .lang-toggle{display:flex; border:1px solid var(--line); border-radius:999px; overflow:hidden}
+  .lang-toggle button{background:transparent; color:var(--muted); border:0; padding:7px 16px; cursor:pointer; font-weight:600; font-size:13px}
+  .lang-toggle button.active{background:var(--accent); color:#fff}
+  .sub{color:var(--muted); font-size:14px; margin:0 0 18px}
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:16px}
+  label{display:block; font-size:13px; color:var(--muted); margin-bottom:8px; font-weight:600}
+  .row{display:flex; gap:10px; flex-wrap:wrap}
+  input[type=text]{
+    flex:1; min-width:220px; background:var(--panel2); border:1px solid var(--line); color:var(--txt);
+    padding:12px 14px; border-radius:10px; font-size:15px; outline:none;
+  }
+  input[type=text]:focus{border-color:var(--accent)}
+  button.primary{background:var(--accent); color:#fff; border:0; padding:12px 20px; border-radius:10px; font-weight:700; cursor:pointer; font-size:15px}
+  button.primary:disabled{opacity:.5; cursor:not-allowed}
+  button.ghost{background:transparent; color:var(--muted); border:1px solid var(--line); padding:12px 16px; border-radius:10px; cursor:pointer; font-weight:600}
+  .examples{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px}
+  .chip{background:var(--panel2); border:1px solid var(--line); color:var(--muted); padding:6px 12px; border-radius:999px; font-size:12px; cursor:pointer}
+  .chip:hover{border-color:var(--accent); color:var(--txt)}
+  #timeline{list-style:none; margin:0; padding:0}
+  #timeline li{
+    border-left:2px solid var(--line); padding:0 0 18px 20px; margin-left:8px; position:relative; animation:fade .35s ease;
+  }
+  #timeline li:last-child{padding-bottom:2px}
+  #timeline li .dot{position:absolute; left:-8px; top:2px; width:14px; height:14px; border-radius:50%; background:var(--panel); border:2px solid var(--accent)}
+  .step-head{display:flex; align-items:center; gap:8px; font-weight:700; font-size:14px}
+  .tag{font-size:10px; text-transform:uppercase; letter-spacing:.5px; padding:2px 7px; border-radius:6px; font-weight:800}
+  .tag.thought{background:rgba(91,140,255,.15); color:var(--accent)}
+  .tag.action{background:rgba(192,132,252,.15); color:var(--tool)}
+  .tag.observation{background:rgba(55,211,155,.15); color:var(--accent2)}
+  .tag.answer{background:rgba(255,180,84,.15); color:var(--warn)}
+  .step-body{color:var(--muted); font-size:14px; margin-top:5px; line-height:1.5}
+  .step-body code{background:var(--panel2); padding:2px 6px; border-radius:6px; color:var(--txt); font-size:13px}
+  .final{background:linear-gradient(90deg,rgba(255,180,84,.12),transparent); border:1px solid rgba(255,180,84,.3); border-radius:10px; padding:14px; margin-top:6px; font-size:15px}
+  .empty{color:var(--muted); font-size:14px; text-align:center; padding:26px 0}
+  footer{color:var(--muted); font-size:12px; text-align:center; margin-top:24px}
+  @keyframes fade{from{opacity:0; transform:translateY(6px)}to{opacity:1; transform:none}}
+  .spin{display:inline-block; width:13px; height:13px; border:2px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:rot .7s linear infinite}
+  @keyframes rot{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span data-i18n="title">🤖 Agente Local</span> <span class="badge" data-i18n="badge">ReAct · 100% no navegador</span></h1>
+    <div class="lang-toggle" role="group" aria-label="language">
+      <button id="btn-pt" class="active" onclick="setLang('pt')">PT</button>
+      <button id="btn-en" onclick="setLang('en')">EN</button>
+    </div>
+  </header>
+
+  <p class="sub" data-i18n="sub">Um mini-agente que simula o loop Pensar → Agir → Observar com ferramentas falsas. Nenhum LLM real, nenhuma chamada externa.</p>
+
+  <div class="card">
+    <label for="goal" data-i18n="goalLabel">Qual é o seu objetivo?</label>
+    <div class="row">
+      <input type="text" id="goal" data-i18n-ph="goalPh" placeholder="Ex.: quanto é 15% de 240 e resuma num arquivo">
+      <button class="primary" id="runBtn" onclick="runAgent()" data-i18n="run">Executar</button>
+      <button class="ghost" id="resetBtn" onclick="resetAll()" data-i18n="reset">Limpar</button>
+    </div>
+    <div class="examples" id="examples"></div>
+  </div>
+
+  <div class="card">
+    <label data-i18n="timelineLabel">Passos do agente</label>
+    <ul id="timeline"><li class="empty" id="emptyState" data-i18n="empty">Digite um objetivo e clique em Executar para ver o agente pensar.</li></ul>
+  </div>
+
+  <footer>
+    <span data-i18n="footer">Demo educacional do padrão ReAct — ferramentas mockadas (busca, calculadora, escrever-arquivo).</span>
+    <br>© <span id="year"></span> Jonathan Ferreira Soares · MIT
+  </footer>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- i18n ---------- */
+var I18N = {
+  pt:{
+    title:"🤖 Agente Local", badge:"ReAct · 100% no navegador",
+    sub:"Um mini-agente que simula o loop Pensar → Agir → Observar com ferramentas falsas. Nenhum LLM real, nenhuma chamada externa.",
+    goalLabel:"Qual é o seu objetivo?",
+    goalPh:"Ex.: quanto é 15% de 240 e resuma num arquivo",
+    run:"Executar", reset:"Limpar",
+    timelineLabel:"Passos do agente",
+    empty:"Digite um objetivo e clique em Executar para ver o agente pensar.",
+    footer:"Demo educacional do padrão ReAct — ferramentas mockadas (busca, calculadora, escrever-arquivo).",
+    thought:"Pensamento", action:"Ação", observation:"Observação", answer:"Resposta final",
+    running:"Executando",
+    t_plan:"O objetivo do usuário é: \"{goal}\". Vou dividir em passos e escolher ferramentas.",
+    t_calc:"Preciso calcular uma expressão. Vou usar a ferramenta calculadora.",
+    t_search:"Preciso de informação. Vou usar a ferramenta de busca.",
+    t_write:"Vou registrar o resultado usando a ferramenta escrever-arquivo.",
+    t_done:"Já tenho o suficiente para responder.",
+    a_calc:"calculadora(\"{arg}\")",
+    a_search:"busca(\"{arg}\")",
+    a_write:"escrever_arquivo(\"resultado.txt\")",
+    o_calc:"A calculadora retornou: {res}",
+    o_search:"A busca retornou {n} resultados simulados sobre \"{arg}\".",
+    o_write:"Arquivo resultado.txt gravado (mock) com {n} caracteres.",
+    ans_calc:"O resultado do cálculo é {res}.",
+    ans_search:"Resumo simulado sobre \"{arg}\": é um tópico com múltiplas fontes; os pontos-chave foram reunidos.",
+    ans_write:"Feito — salvei um resumo do objetivo no arquivo (simulado).",
+    ans_generic:"Objetivo processado. Segui o plano e concluí os passos simulados.",
+    examples:["quanto é 15% de 240","(8 + 4) * 3 - 5","pesquise sobre energia solar","salve minhas anotações num arquivo"]
+  },
+  en:{
+    title:"🤖 Local Agent", badge:"ReAct · 100% in the browser",
+    sub:"A mini-agent that simulates the Think → Act → Observe loop with fake tools. No real LLM, no external calls.",
+    goalLabel:"What is your goal?",
+    goalPh:"e.g.: what is 15% of 240 and summarize into a file",
+    run:"Run", reset:"Clear",
+    timelineLabel:"Agent steps",
+    empty:"Type a goal and click Run to watch the agent think.",
+    footer:"Educational ReAct demo — mocked tools (search, calculator, write-file).",
+    thought:"Thought", action:"Action", observation:"Observation", answer:"Final answer",
+    running:"Running",
+    t_plan:"The user's goal is: \"{goal}\". I'll break it into steps and pick tools.",
+    t_calc:"I need to compute an expression. I'll use the calculator tool.",
+    t_search:"I need information. I'll use the search tool.",
+    t_write:"I'll record the result using the write-file tool.",
+    t_done:"I have enough to answer now.",
+    a_calc:"calculator(\"{arg}\")",
+    a_search:"search(\"{arg}\")",
+    a_write:"write_file(\"result.txt\")",
+    o_calc:"The calculator returned: {res}",
+    o_search:"Search returned {n} simulated results about \"{arg}\".",
+    o_write:"File result.txt written (mock) with {n} characters.",
+    ans_calc:"The result of the calculation is {res}.",
+    ans_search:"Simulated summary about \"{arg}\": a topic with multiple sources; key points were gathered.",
+    ans_write:"Done — I saved a summary of the goal into a file (simulated).",
+    ans_generic:"Goal processed. I followed the plan and completed the simulated steps.",
+    examples:["what is 15% of 240","(8 + 4) * 3 - 5","search about solar energy","save my notes into a file"]
+  }
+};
+
+var state = { lang:"pt", running:false, steps:[] };
+
+function t(key){ return I18N[state.lang][key]; }
+function fmt(str, obj){ return str.replace(/\{(\w+)\}/g, function(_,k){ return (obj && obj[k]!=null)?obj[k]:""; }); }
+
+/* ---------- language ---------- */
+function setLang(lang){
+  state.lang = lang;
+  document.documentElement.lang = lang;
+  document.getElementById("btn-pt").classList.toggle("active", lang==="pt");
+  document.getElementById("btn-en").classList.toggle("active", lang==="en");
+  var els = document.querySelectorAll("[data-i18n]");
+  for(var i=0;i<els.length;i++){ var k=els[i].getAttribute("data-i18n"); if(I18N[lang][k]!=null) els[i].textContent=I18N[lang][k]; }
+  var phs = document.querySelectorAll("[data-i18n-ph]");
+  for(var j=0;j<phs.length;j++){ var k2=phs[j].getAttribute("data-i18n-ph"); if(I18N[lang][k2]!=null) phs[j].setAttribute("placeholder", I18N[lang][k2]); }
+  renderExamples();
+  renderTimeline();
+}
+
+function renderExamples(){
+  var box = document.getElementById("examples");
+  box.innerHTML = "";
+  var ex = t("examples");
+  for(var i=0;i<ex.length;i++){
+    (function(text){
+      var c = document.createElement("span");
+      c.className = "chip"; c.textContent = text;
+      c.onclick = function(){ document.getElementById("goal").value = text; };
+      box.appendChild(c);
+    })(ex[i]);
+  }
+}
+
+/* ---------- mocked tools ---------- */
+// safe arithmetic evaluator (no eval): supports + - * / % ( ) and decimals
+function calcTool(expr){
+  var s = String(expr).replace(/[^0-9+\-*/%.() ]/g, "");
+  if(!s.trim()) return null;
+  var tokens = s.match(/\d+\.?\d*|[+\-*/%()]/g);
+  if(!tokens) return null;
+  var pos = 0;
+  function peek(){ return tokens[pos]; }
+  function next(){ return tokens[pos++]; }
+  function parseExpr(){
+    var v = parseTerm();
+    while(peek()==="+"||peek()==="-"){ var op=next(); var r=parseTerm(); v = op==="+"? v+r : v-r; }
+    return v;
+  }
+  function parseTerm(){
+    var v = parseFactor();
+    while(peek()==="*"||peek()==="/"||peek()==="%"){ var op=next(); var r=parseFactor(); v = op==="*"? v*r : op==="/"? v/r : v%r; }
+    return v;
+  }
+  function parseFactor(){
+    if(peek()==="("){ next(); var v=parseExpr(); if(peek()===")") next(); return v; }
+    var tok = next();
+    return parseFloat(tok);
+  }
+  var result = parseExpr();
+  if(result==null || isNaN(result) || !isFinite(result)) return null;
+  return Math.round(result*1e6)/1e6;
+}
+
+function searchTool(q){ return { n: 3, query:q }; }
+function writeTool(content){ return { chars: String(content).length }; }
+
+/* ---------- planner: decide which tool from the goal ---------- */
+function planGoal(goal){
+  var g = goal.toLowerCase();
+  var pctMatch = g.match(/(\d+\.?\d*)\s*%\s*(?:de|of)\s*(\d+\.?\d*)/);
+  var exprMatch = goal.match(/[-+]?\d[\d+\-*/%.() ]*[\d)]/);
+  var wantsWrite = /(arquivo|salve|salvar|grav|anota|file|save|write|note)/.test(g);
+  var wantsSearch = /(pesquis|busca|procur|search|find|sobre|about)/.test(g);
+
+  var plan = [];
+  if(pctMatch){
+    plan.push({tool:"calc", arg: pctMatch[1]+" / 100 * "+pctMatch[2]});
+  } else if(exprMatch && /[+\-*/%]/.test(exprMatch[0])){
+    plan.push({tool:"calc", arg: exprMatch[0].trim()});
+  }
+  if(wantsSearch){ plan.push({tool:"search", arg: goal.replace(/^(pesquise?|busque?|search|find|sobre|about)\s*/i,"").trim() || goal}); }
+  if(wantsWrite){ plan.push({tool:"write", arg: goal}); }
+  if(plan.length===0){ plan.push({tool:"search", arg: goal}); }
+  return plan;
+}
+
+/* ---------- ReAct loop ---------- */
+function runAgent(){
+  if(state.running) return;
+  var goal = document.getElementById("goal").value.trim();
+  if(!goal) return;
+  state.running = true;
+  state.steps = [];
+  document.getElementById("runBtn").disabled = true;
+  var plan = planGoal(goal);
+
+  var seq = [];
+  seq.push({ type:"thought", text: fmt(t("t_plan"), {goal:goal}) });
+
+  var finalAnswer = t("ans_generic");
+  for(var i=0;i<plan.length;i++){
+    var p = plan[i];
+    if(p.tool==="calc"){
+      var res = calcTool(p.arg);
+      seq.push({ type:"thought", text: t("t_calc") });
+      seq.push({ type:"action", text: fmt(t("a_calc"), {arg:p.arg}) });
+      seq.push({ type:"observation", text: fmt(t("o_calc"), {res: (res==null?"—":res)}) });
+      if(res!=null) finalAnswer = fmt(t("ans_calc"), {res:res});
+    } else if(p.tool==="search"){
+      var so = searchTool(p.arg);
+      seq.push({ type:"thought", text: t("t_search") });
+      seq.push({ type:"action", text: fmt(t("a_search"), {arg:p.arg}) });
+      seq.push({ type:"observation", text: fmt(t("o_search"), {n:so.n, arg:p.arg}) });
+      finalAnswer = fmt(t("ans_search"), {arg:p.arg});
+    } else if(p.tool==="write"){
+      var wo = writeTool(p.arg);
+      seq.push({ type:"thought", text: t("t_write") });
+      seq.push({ type:"action", text: t("a_write") });
+      seq.push({ type:"observation", text: fmt(t("o_write"), {n:wo.chars}) });
+      finalAnswer = t("ans_write");
+    }
+  }
+  seq.push({ type:"thought", text: t("t_done") });
+  seq.push({ type:"answer", text: finalAnswer });
+
+  // reveal step by step
+  var idx = 0;
+  function tick(){
+    if(idx >= seq.length){
+      state.running = false;
+      document.getElementById("runBtn").disabled = false;
+      return;
+    }
+    state.steps.push(seq[idx]);
+    idx++;
+    renderTimeline();
+    if(typeof window !== "undefined" && window.__TEST__){ tick(); } // sync in tests
+    else setTimeout(tick, 380);
+  }
+  tick();
+}
+
+function renderTimeline(){
+  var ul = document.getElementById("timeline");
+  ul.innerHTML = "";
+  if(state.steps.length===0){
+    var li = document.createElement("li");
+    li.className = "empty"; li.id = "emptyState";
+    li.textContent = t("empty");
+    ul.appendChild(li);
+    return;
+  }
+  for(var i=0;i<state.steps.length;i++){
+    var s = state.steps[i];
+    var li = document.createElement("li");
+    var dot = document.createElement("span"); dot.className="dot"; li.appendChild(dot);
+    var head = document.createElement("div"); head.className="step-head";
+    var tag = document.createElement("span"); tag.className="tag "+s.type; tag.textContent = t(s.type);
+    head.appendChild(tag);
+    li.appendChild(head);
+    var body = document.createElement("div");
+    body.className = s.type==="answer" ? "final" : "step-body";
+    if(s.type==="action"){ body.innerHTML = "<code>"+escapeHtml(s.text)+"</code>"; }
+    else { body.textContent = s.text; }
+    li.appendChild(body);
+    ul.appendChild(li);
+  }
+}
+
+function escapeHtml(str){ return String(str).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+
+function resetAll(){
+  state.steps = [];
+  state.running = false;
+  document.getElementById("goal").value = "";
+  document.getElementById("runBtn").disabled = false;
+  renderTimeline();
+}
+
+/* ---------- init ---------- */
+document.getElementById("year").textContent = new Date().getFullYear();
+setLang("pt");
+document.getElementById("goal").addEventListener("keydown", function(e){ if(e.key==="Enter") runAgent(); });
+
+// expose for tests
+if(typeof window!=="undefined"){
+  window.__agent = { calcTool:calcTool, planGoal:planGoal, runAgent:runAgent, resetAll:resetAll, setLang:setLang, state:state };
+}
+</script>
+</body>
+</html>
